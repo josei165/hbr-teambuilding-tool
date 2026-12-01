@@ -1,2 +1,4 @@
 # hbr-teambuilding-tool
-vibecoded teambuilding tool for hbr, all info were taken from seraph db.
+vibecoded teambuilding tool for hbr, all info taken from seraphdb.
+
+the goal is making it easier to search for memorias that learn skills with specific effects.
