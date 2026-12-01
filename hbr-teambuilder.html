@@ -1,0 +1,235 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>HBR Teambuilder</title>
+<style>
+:root{color-scheme:light dark;--bg:#f6f6f8;--fg:#1c1c22;--card:#fff;--bd:#d9d9e2;--mut:#6a6a78;--ac:#3f51d8;--lb:#b4530a}
+@media(prefers-color-scheme:dark){:root{--bg:#141418;--fg:#e9e9ef;--card:#1e1e25;--bd:#34343f;--mut:#9b9bab;--ac:#8d99ff;--lb:#f0a35c}}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--bd);padding:10px 14px}
+h1{font-size:16px;margin:0 0 8px}
+input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px 9px}
+button{cursor:pointer}button:hover{border-color:var(--ac)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac)}
+#team{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
+.slot{flex:1 1 140px;min-height:44px;border:1px dashed var(--bd);border-radius:6px;padding:4px 8px;font-size:12px}
+.slot.on{border-style:solid;background:var(--card)}
+#sum{font-size:12px;color:var(--mut);margin-top:6px}
+.wrap{display:grid;grid-template-columns:230px 1fr;gap:14px;padding:14px}
+@media(max-width:760px){.wrap{grid-template-columns:1fr}}
+aside h3{font-size:12px;margin:12px 0 5px;color:var(--mut);font-weight:600}
+aside h3:first-child{margin-top:0}
+.chips{display:flex;flex-wrap:wrap;gap:4px}
+.chip{padding:2px 8px;font-size:12px;border-radius:99px}.chip.on{background:var(--ac);border-color:var(--ac);color:#fff}
+#grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;align-content:start}
+.card{background:var(--card);border:1px solid var(--bd);border-left:5px solid var(--c,#999);border-radius:6px;padding:8px 10px;cursor:pointer}
+.card:hover{border-color:var(--ac);border-left-color:var(--c)}
+.card b{display:block}.card small,.mut{color:var(--mut);font-size:12px}
+.tag{display:inline-block;font-size:11px;padding:0 6px;border:1px solid var(--bd);border-radius:4px;margin:2px 3px 0 0}
+.lb{color:var(--lb);border-color:var(--lb)}
+dialog{max-width:720px;width:94vw;background:var(--card);color:var(--fg);border:1px solid var(--bd);border-radius:10px;padding:16px;max-height:90vh}
+dialog::backdrop{background:#0008}
+dialog h2{margin:0}dialog h4{margin:14px 0 4px}
+.mv{border-top:1px solid var(--bd);padding:5px 0}
+.mv p{margin:2px 0 0;font-size:12px;white-space:pre-line}
+.mv p.n{color:var(--mut)}
+.pv{border-top:1px solid var(--bd);padding:5px 0}.pv p{margin:2px 0 0;font-size:12px}.pv p.n{color:var(--mut)}
+.mt{color:var(--ac);font-size:11px}
+.tag.etag{cursor:pointer;opacity:.85}.tag.etag:hover{opacity:1;border-color:var(--ac)}
+.tag.hit{background:var(--ac);border-color:var(--ac);color:#fff}
+.mv.hl,.pv.hl{border-left:3px solid var(--ac);padding-left:7px;background:color-mix(in srgb,var(--ac) 10%,transparent)}
+.tips{font-size:11px;color:var(--mut);line-height:1.5}.tips code{background:var(--card);border:1px solid var(--bd);border-radius:3px;padding:0 3px}
+.sv{margin-top:3px}.sv select{margin:3px 0;padding:2px 6px;font-size:12px;max-width:100%}
+</style></head><body>
+<header>
+<h1>HBR Teambuilder <span class="mut" id="count"></span></h1>
+<input id="q" type="search" placeholder="Search units, skills, passives & effects (e.g. fire crit dmg, def down)" size="44" title='Comma = must match all parts · "quotes" = exact phrase · -word = exclude'>
+<select id="scope" title="Where to search"><option value="all">Everything</option><option value="skills">Skills only</option><option value="passives">Passives only</option><option value="names">Names only</option></select>
+<label class="mut" title="All comma-separated parts must be found in one single skill/passive"><input type="checkbox" id="same"> same skill</label>
+<select id="unit"><option value="">All units</option></select>
+<select id="gr"><option value="">Any growth ability</option></select>
+<button id="reset">Reset filters</button> <button id="clear">Clear team</button>
+<div id="team"></div><div id="sum"></div>
+</header>
+<div class="wrap"><aside id="f"></aside><main><div id="grid"></div></main></div>
+<dialog id="dlg"></dialog>
+<script src="hbr-data.js"></script>
+<script src="hbr-skills.js" onerror="window.HBR_SKILLS={};window.HBR_PASSIVES={}"></script>
+<script>
+const U=HBR.units,S=window.HBR_SKILLS||{},PS=window.HBR_PASSIVES||{},D=HBR.defaults;
+const COL={Null:'#8a8a94',Fire:'#e5533d',Ice:'#3fb2e6',Thunder:'#d6a800',Light:'#e9c46a',Dark:'#7a56b8'};
+const ALL=[];U.forEach(u=>u.memorias.forEach(m=>ALL.push({u,m})));
+const uniq=a=>[...new Set(a)];
+const EL=Object.keys(COL),WP=['Slash','Pierce','Crush'],AR=uniq(ALL.map(x=>x.m.arch)).sort();
+const GR=uniq(ALL.map(x=>x.m.growth).filter(Boolean)).sort();
+const st={q:'',el:new Set(),wp:new Set(),ar:new Set(),gr:'',unit:'',team:[],variant:{}};
+try{st.team=JSON.parse(localStorage.getItem('hbrTeam')||'[]')}catch(e){}
+try{st.variant=JSON.parse(localStorage.getItem('hbrVariants')||'{}')||{}}catch(e){}
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const find=id=>ALL.find(x=>x.m.id===id);
+/* Passive skills: always-on skills (no SP, unlimited). They are not tied to one memoria - every memoria of the same unit can use them. */
+const PSK=new Set(["Blooming In Full Glory", "Customer Appreciation Day", "Crushing Fangs", "Bringing the Truth to Light", "Dazzling Spectrum", "Protector of Friends", "BeatDown();", "Heavenly Receive", "Sunny Trigger", "Ollie", "Clairvoyance", "All Alone With My Dear Ruka...", "Arrow Streaking to the Future", "A Ninja Needs Not Stealth", "The Trick to Smiling", "Gazing From Afar", "Blade of Mercy", "Let's Get Going, Maruyama Squad!", "Prismatic Plumage", "Sword Forged by Bonds", "When You Need Her...", "Light Shimmering on the Water", "The Joy of Serving"]);
+const PEX=new Set(["Warmth of Home Cooking","An Extra Helping of Naan","Clear Summer Skies","Hot Springs Entry Pass","Ruby Perfume","Daybreak"]); // EX passive skills: stay on the memoria that has them, never transferred
+const isEX=n=>PEX.has(n);
+const isPS=n=>!PEX.has(n)&&(PSK.has(n)||(()=>{const v=S[n]&&S[n].v&&S[n].v[0]&&S[n].v[0].m;return !!v&&v.length===3&&v[0]==='0'&&v[1]==='0'&&v[2]==='\u221e'})());
+/* EX skills (from the EX list): stay on the memoria that learns them. EXCEPT SS0/SS1 skills, which are shared by every memoria of the unit. Fleet Command is EX too but is displayed as a regular skill. */
+const EXK=new Set(["Recover", "Ephemeral Cascade", "Blazing Ignition", "Blazing Ignition +", "Lunar Flurry", "Stormfall", "A Song to Shooting Stars", "Obsidian Overlord", "Leader's Charisma", "Arc of Victoria", "Wildcard", "Chaotic Trickster", "Meteor Shower", "Meteor Shower+", "Explosive Bouquet", "Supercell", "Lucent Daybreak", "Maiden's Secretorum", "Code: Darkness", "Excelsior Impact", "Excelsior Impact +", "Intrepid Strike", "Purifying Kagura", "One-Hit Wonder", "Sea Breeze High Voltage", "Memento Mori", "Memento Mori +", "Wishes Come True", "Mistress of the Matrix", "Endless Nightmare Soirée", "Mirage Moment", "Enchanting Gaze", "Dance! Ma Passion!", "Full Enhance", "Bloody Escapade", "Bloody Escapade +", "Blaze of Glory", "Destructive Cynicism", "Exultation", "Pufferfish Pandemonium", "Bloody Burn", "Shadowslayer Edge", "Symmetry Liberation", "Vivifying Light", "Vivifying Light+", "Uplifting Shroud", "Bright Spark", "Kaleidoscopic Splash", "Trailblazer", "Secret Technique! Talisman Tornado!", "Talis It to the Man!", "Angel's Wings", "Trajectory of Youth", "Dance in the Stellar Sea", "Majestic Battlecry", "Warcry", "Joined♡Lovely Beam", "The Azure Will That Links the Future", "Electro-Triangulation Blast", "Electro-Triangulation Blast +", "Set the Stage Ablaze", "Lunatic Crystal", "Electro-Triangulation Slash", "Electro-Triangulation Slash +", "Hailstorm", "Roccoco Deconstruction", "Halloween Night Fur-vor!", "Sap and Zap", "Sap and Zap +", "Absolute Phenomenon", "Luminous Laboratory", "Tropical Scramble", "Phantasm", "Claire de Lune", "Claire de Lune +", "Coldsnap", "Special Order!", "Accursed Aquatic Slash", "Unleash the Beast", "Unleash the Beast+", "Regina of Devastation", "Absolute Zero", "Absolute Zero +", "Raging Reindeer", "Awakening Wish", "Volution Scythe", "Energetic Dance", "Giga Big Bang", "Stardust Trajectory", "Stardust Trajectory +", "Frozen Spectacle", "Dancing Flowers, Bewitching Flare", "Starlight Fills Night's Veil", "Clairvoyance", "Runeburst", "Hextinction", "Hextinction +", "Cat-astrophe", "Carmine Witch", "Ghastly Procession", "Trick or Treat", "Trick or Treat +", "Sacred Chorus", "Three-Colored Dango Barrage", "Friend-calling Dance", "Mega Destroyer", "Messatsu Kage Bunshin", "Messatsu Kage Bunshin +", "Awa-yuki", "Kanzaki-style Ninjutsu: Hyo-jin", "Kanzaki-style Ninjutsu: Sange", "Round Red Illusion", "Wild Howl", "Disaster Flare", "Diamond Dust", "Diamond Dust+", "Visions of Red", "You're the Next Suitor", "Bouncy Beachside Bomber", "Gravitational Domination", "Saintly Smite", "Lightning Judgment", "Seasplitter", "Blueflame Labyrinth", "Bluestar Iridesence", "Eyes of Divine Will", "La Pucelle's Banner, Held Aloft to Thee", "Rasetsu", "Resplendent Kishin", "Ichizu", "Daybreak", "Explosive Serve", "Radiant Nova", "Radiant Nova +", "Legend of Inari", "Frostflower, Quiver Forever Full", "Blooming Evening Illusion", "Clear Summer Skies", "Cute-'em-Up", "Cute-'em-Up +", "Cuteness Overload", "Lolita Full Burst", "Awakened Instinct", "Mikazuki Munechika", "Mikazuki Munechika +", "Service à la française", "Dreaming Desire", "Slight After-School Thrill", "Harvest Festival", "Harvest Festival+", "An Extra Slice", "Unrivaled Hospitality", "Sky-Blue Seaspray", "Stone Tower Stratagem", "Stone Tower Stratagem +", "Frozen Waltz", "Tailwind", "Unrivaled", "Achromatic Bullet", "Achromatic Bullet +", "Explosion of Colors", "Art Spectaculaire", "Firmament Bouquet Shot", "Destruction By Night", "Destruction By Night +", "Just For You", "Heartful Blaster", "Heartful Blaster+", "Gift of Wisdom", "By Butterfly's Invitation Comes Dawnlight", "Dark Drive Volley", "Sorrowful Snowdrop", "Lucky Chance", "Overheating Prayer", "Gangster of the Sea", "Gokai! Pirate Cannon", "Jellyfish Jig", "Miraculous Iridescent Slide", "Summer-Hued Excitement", "Wave of Affection", "Wedding Vows", "Infinity Halation", "Pure Love Ambition", "Pure Love Ambition +", "Mercy Dances on the Wind", "Perfume of Summer Love", "Soaring Excitement", "Soaring Excitement +", "Dyed in Autumn's First Colors", "Starlight in a Bottle", "Waking From a Fantasy", "Bursting Bubbles", "Cat-Fish Shooting Gallery", "Hot Springs Entry Pass", "Hellraiser", "Hellraiser +", "Too Hot to Handle", "Never-ending Spotlight", "Starry Chandelier Toast", "Delightful Dash!", "Delightful Dash! +", "A New Dawn Comes!", "Midsummer Cold Shock!", "Summer Grace", "Melty Retreat", "Come Up Roses", "Come Up Roses +", "High Beam Illumination", "Garden of Eden", "Ruby Perfume", "Void Storm", "Void Storm +", "Sproing! Red Panda Springstorm!", "Supreme Light That Illuminates the Vanguard", "King's Encouragement", "Symphony For My Songbirds", "Symphony For My Songbirds +", "Symphony of the Macrocosmos", "Kicks-and-Giggles", "Kicks-and-Giggles +", "Refreshing Cheers!", "Supernova on Stage", "Yo-arashi", "Yo-arashi +", "Tadamasa-Shukusei", "Faster than the Wind", "High 'n Mighty Road Roller", "High 'n Mighty Road Roller +", "Nice to Beat Ya", "Thunderstorm", "Secret Romantic", "Thunder of Justice", "Seventh Stratagem: From Thin Air", "Thunderflash Dance", "Like Dust in the Spring Evening", "Blue Rose Waltz", "Perceiver of Truth", "Perceiver of Truth +", "The Magnificent Phantom Thief", "Dreamy Garden", "Celestial Shot", "Wrath of Kali", "Wrath of Kali+", "Lustrous Sarasvati", "Feast of Anuraga", "An Extra Helping of Naan", "Conviction Zero", "Requiem di salvezza", "Accensione Dinamica", "Perplexing Pulya", "Temnye Granate", "Temnye Granate+", "Innocent Potseluy", "Rapturous Union", "Your Personal Milashka", "Warmth of Home Cooking", "Hammer of the Heavens", "Trinity Blazing", "Nova Elimination", "Dreams Nestled Within", "A Prayer of Flowers, Entrusted to the Wind", "Angel's Ray", "Vertical Force", "Catastrophe", "Frost Thorn", "Cold Bullet", "Wings of Ice", "Luminous Cosmos", "Atomic Flare", "Sword Dance"]);
+EXK.add('Fleet Command');
+const isXS=n=>!isPS(n)&&!PEX.has(n)&&EXK.has(n);
+const xsTag=n=>isXS(n)&&n!=='Fleet Command';
+function moves(u,m){ // own + A/S pool + SS0/SS1 of the same unit; A/S passives never transfer
+  const out=[],add=(s,src)=>{const o=out.find(x=>x.n===s[0]);if(o){if(!o.src.includes(src))o.src.push(src);return}
+    out.push({n:s[0],c:s[1],sp:s[2],u:s[3],src:[src]})};
+  m.skills.forEach(s=>add(s,m.title));
+  u.pool.forEach(p=>p.skills.forEach(s=>add(s,p.title+' (A/S)')));
+  u.memorias.forEach(o=>{if(o!==m&&o.share)o.skills.forEach(s=>{if(!isEX(s[0]))add(s,o.title)})});
+  u.memorias.forEach(o=>{if(o!==m&&!o.share)o.skills.forEach(s=>{if(isPS(s[0])){if(!(u.master&&u.master.name===s[0]))add(s,o.title+' (passive skill)')}else if(!PEX.has(s[0])&&!isXS(s[0]))add(s,o.title+' (regular skill)')})}); // regular skills + passive skills transfer; EX / EX passive stay on their own memoria
+  return out}
+const cost=x=>`${x.sp} ${x.c}`+(x.u===null?' ∞':` ×${x.u}`);
+const lbTag=n=>n===0?'<span class="tag">Base</span>':`<span class="tag lb">LB${n}+</span>`;
+/* ---------- advanced search ----------
+   Searches names AND the full text of every skill / passive / master skill (descriptions + effect lines).
+   Terms are separated by commas; words inside one term must all appear in the same skill/passive.
+   "quoted" = exact phrase, -term = exclude. Abbreviations (crit, dmg, def, atk, res...) are normalised. */
+st.terms=[];st.scope='all';st.same=false;
+const SYN=[[/\bcrit\b/g,'critical'],[/\bdmg\b/g,'damage'],[/\bdef\b/g,'defense'],[/\batk\b/g,'attack'],[/\bres\b/g,'resist'],
+  [/\bextra turns?\b/g,'additional turn'],[/\b(?:totems?|tokens?)\b/g,'totem'],[/\btactical vision\b/g,'mind eye'],[/\bexposed\b/g,'fragile'],[/\bmultihits?\b/g,'hit count'],[/\benfeebl(?:e|es|ed|ing)\b/g,'status down'],[/\bstats? down\b/g,'status down']];
+const norm=s=>SYN.reduce((a,[r,t])=>a.replace(r,t),String(s).toLowerCase());
+const rx=w=>new RegExp('(^|[^a-z0-9])'+w.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+function parseQ(q){const out=[];q.split(',').forEach(p=>{p=p.trim();if(!p)return;let neg=false;
+  if(p[0]==='-'&&p.length>1){neg=true;p=p.slice(1).trim()}
+  const m=p.match(/^"(.+?)"?$/),ws=(m?[norm(m[1]).trim()]:norm(p).split(/\s+/)).filter(Boolean);
+  if(ws.length)out.push({neg,w:ws.map(rx)})});return out}
+/* ---------- effect tags (derived from each skill's effect lines) ----------
+   Enemy Def Down with a duration = temporary; without a duration = permanent. "X Resist Down Overwrite" resets resistance = implants a weakness. */
+const ELS='Fire|Ice|Thunder|Light|Dark';
+function tagLines(lines,passive){const T=new Set();
+  for(let L of lines){L=String(L).trim();const dur=/^\d+ (?:turns?|uses?) /.test(L);let tg='';
+    const r=L.replace(/^\d+ (?:turns?|uses?) /,'').replace(/^(AoE|ST|Party \(except Self\)|Party|Self|Frontline|Ally \(except Self\)|Ally|Reserve)\s+/,(m,a)=>{tg=a;return''});
+    const foe=tg==='AoE'||tg==='ST';let m;
+    if(foe&&(m=r.match(new RegExp('^('+ELS+') Defense Down$')))){T.add(dur?'Elemental Def Down':'Permanent Elemental Def Down');T.add(m[1]+' Def Down')}
+    else if(foe&&r==='Defense Down')T.add(dur?'Def Down':'Permanent Def Down');
+    else if(foe&&r==='DP Defense Down')T.add('DP Def Down');
+    else if(foe&&r==='Fragile')T.add('Fragile / Exposed');
+    else if(foe&&/^(?:Attack )?Status Down$/.test(r))T.add('Status Down');
+    else if(foe&&r==='Talisman'){T.add('Status Down');T.add('Talisman')}
+    else if(foe&&r==='Fear of the Demon King')T.add('Status Down');
+    else if(foe&&r==='Attack Down')T.add('Attack Down');
+    else if(r==='Morale Up')T.add('Morale Up');
+    else if(foe&&(m=r.match(new RegExp('^('+ELS+') Resist Down Overwrite$')))){T.add('Weakness Implant');T.add(m[1]+' Weakness Implant')}
+    else if(foe&&(m=r.match(new RegExp('^('+ELS+') Resist Down$')))){T.add('Elemental Resist Down');T.add(m[1]+' Resist Down')}
+    else if(r==='Mind Eye')T.add('Tactical Vision (Mind Eye)');
+    else if(r==='Charge')T.add('Charge');
+    else if(r==='Token Up')T.add('Totem / Token');
+    else if(r==='Hit Count Up')T.add(passive?'Multihit Passive':'Multihit');
+    else if(r==='Critical DMG Up')T.add('Critical DMG Up');
+    else if(m=r.match(new RegExp('^('+ELS+') Critical DMG Up$'))){T.add('Elemental Crit DMG Up');T.add(m[1]+' Crit DMG Up')}
+    else if(r==='Critical Rate Up')T.add('Critical Rate Up');
+    else if(m=r.match(new RegExp('^('+ELS+') Critical Rate Up$'))){T.add('Elemental Crit Rate Up');T.add(m[1]+' Crit Rate Up')}
+    else if(r==='Attack Up')T.add('Skill Enhance (Attack Up)');
+    else if(m=r.match(new RegExp('^('+ELS+') Attack Up$'))){T.add('Elemental Skill Enhance');T.add(m[1]+' Attack Up')}
+    else if(m=r.match(new RegExp('^('+ELS+') Zone$'))){T.add('Elemental Zone (Field)');T.add(m[1]+' Zone')}
+    else if(r==='Devastation Rate Up')T.add('Devastation Rate Up');
+    else if(r==='HP ratio damage'||/^Damage based on current DP/.test(L)||/^DP damage dealt \+/.test(L))T.add('Skill DP/HP Modifier');
+    else if(r==='Servant of Yamawaki')T.add('Minion Buff (Wakki)');
+  }
+  return [...T]}
+const TG=new Map();
+function skillTags(n){let t=TG.get('s'+n);if(t===undefined){const sk=S[n],s=new Set();
+  if(sk)(sk.v||[]).forEach(v=>tagLines(v.e||[],isPS(n)||isEX(n)).forEach(x=>s.add(x)));t=[...s];TG.set('s'+n,t)}return t}
+function passiveTags(n){let t=TG.get('p'+n);if(t===undefined){const x=PS[n];t=x?tagLines([...(x.t||[]),...(x.e||[])],true):[];TG.set('p'+n,t)}return t}
+const tagTxt=a=>a.map(x=>'tag '+x).join(' | ');
+const tagHtml=a=>a.map(x=>`<span class="tag etag" data-q="${esc('"tag '+x.toLowerCase()+'"')}">${esc(x)}</span>`).join('');
+const TX=new Map();
+function skillText(n){let t=TX.get('s'+n);if(t===undefined){const sk=S[n];
+  t=norm((sk?[n,sk.d,sk.tag,xsTag(n)?'ex skill':isEX(n)?'ex passive skill passive skill':isPS(n)?'passive skill':'',...(sk.v||[]).flatMap(v=>[v.l,v.d,...(v.e||[])]),tagTxt(skillTags(n))]:[n]).filter(Boolean).join(' \n '));TX.set('s'+n,t)}return t}
+function passiveText(n){let t=TX.get('p'+n);if(t===undefined){const p=PS[n];
+  t=norm((p?[n,p.d,...(p.t||[]),...(p.e||[]),tagTxt(passiveTags(n))]:[n]).filter(Boolean).join(' \n '));TX.set('p'+n,t)}return t}
+ALL.forEach(x=>x.h=norm([x.u.name,x.u.full,x.u.jp,x.m.title,x.m.arch,...x.m.el,x.u.weapon,x.m.growth||''].join(' | ')));
+function entries(x){if(x.ent)return x.ent;const{u,m}=x,out=[{k:'basic',lbl:'',n:x.h,t:x.h}];
+  moves(u,m).forEach(v=>out.push({k:'skill',lbl:v.n,n:norm(v.n),t:skillText(v.n)}));
+  m.passives.forEach(p=>out.push({k:'passive',lbl:p[0],n:norm(p[0]),t:passiveText(p[0])}));
+  if(u.master)out.push({k:u.master.passive?'passive':'skill',lbl:u.master.name+' (master)',n:norm(u.master.name),t:norm(u.master.name+' '+u.master.text.join(' ')+' '+tagTxt(tagLines(u.master.text,true)))});
+  return x.ent=out}
+const inScope=(k,sc)=>k==='basic'||sc==='all'||sc==='names'||(sc==='skills'&&k==='skill')||(sc==='passives'&&k==='passive');
+const hit=(e,t)=>{const s=st.scope==='names'?e.n:e.t;return t.w.every(r=>r.test(s))};
+function run(x){const T=st.terms;if(!T.length)return{ok:true,hits:[]};
+  const E=entries(x).filter(e=>inScope(e.k,st.scope)),P=T.filter(t=>!t.neg),N=T.filter(t=>t.neg);
+  if(N.some(t=>E.some(e=>hit(e,t))))return{ok:false,hits:[]};
+  if(!P.length)return{ok:true,hits:[]};
+  let ok,hits;
+  if(st.same){hits=E.filter(e=>P.every(t=>hit(e,t)));ok=hits.length>0}
+  else{ok=P.every(t=>E.some(e=>hit(e,t)));hits=ok?E.filter(e=>P.some(t=>hit(e,t))):[]}
+  return{ok,hits:hits.filter(e=>e.k!=='basic')}}
+// does a single skill/passive/master (text t, name n, kind k) match the current query? (for highlighting in the detail dialog)
+function hs(k,n,t){const P=st.terms.filter(x=>!x.neg);if(!P.length||!inScope(k,st.scope))return false;
+  const s=st.scope==='names'?norm(n):t,f=x=>x.w.every(r=>r.test(s));return st.same?P.every(f):P.some(f)}
+const mt=r=>r&&r.hits&&r.hits.length?`<br><small class="mt">↳ ${r.hits.slice(0,3).map(e=>esc(e.lbl)).join(', ')}${r.hits.length>3?` +${r.hits.length-3}`:''}</small>`:'';
+const QS=[
+ ['Damage',[['Crit DMG','crit dmg'],['Crit Rate','crit rate'],['Attack Up (Skill Enhance)','"tag skill enhance (attack up)"'],['Elemental Attack Up','"tag elemental skill enhance"'],['Elemental Crit DMG','"tag elemental crit dmg up"'],['Devastation Rate','devastation rate'],['Multihit','"tag multihit"'],['Multihit Passive','"tag multihit passive"'],['Charge','"tag charge"'],['Skill DP/HP Modifier','"tag skill dp/hp modifier"']]],
+ ['Enemy debuffs',[['Def Down (any)','def down'],['Def Down','"tag defense down"'],['Permanent Def Down','"tag permanent defense down"'],['Elemental Def Down','"tag elemental defense down"'],['Permanent Elemental Def Down','"tag permanent elemental defense down"'],['DP Def Down','"tag dp defense down"'],['Fragile / Exposed','"tag fragile / exposed"'],['Status Down (all stats)','"tag status down"'],['Talisman','"tag talisman"'],['Attack Down','"tag attack down"'],['Elemental Resist Down','"tag elemental resist down"'],['Weakness Implant','"tag weakness implant"'],['Fire Weakness Implant','"tag fire weakness implant"'],['Ice Weakness Implant','"tag ice weakness implant"'],['Thunder Weakness Implant','"tag thunder weakness implant"'],['Light Weakness Implant','"tag light weakness implant"'],['Dark Weakness Implant','"tag dark weakness implant"']]],
+ ['Morale',[['Morale Up (any)','"tag morale up"'],['Mentions Morale','morale']]],
+ ['Field / support',[['Elemental Zone','"tag elemental zone (field)"'],['Tactical Vision','"tag tactical vision (mind eye)"'],['Totem / Token','"tag totem / token"'],['Minion Buff (Wakki)','"tag minion buff (wakki)"'],['Extra turn','extra turn'],['SP recovery','sp recovery'],['DP recovery','dp recovery'],['Debuff removal','debuff removal'],['Stun','stun'],['Provoke','provoke'],['Overdrive gauge','overdrive gauge']]],
+ ['Element damage',[['Fire DMG','"fire damage"'],['Ice DMG','"ice damage"'],['Thunder DMG','"thunder damage"'],['Light DMG','"light damage"'],['Dark DMG','"dark damage"']]]];
+function setQ(v,fromInput){st.q=v;st.terms=parseQ(v);if(!fromInput)$('q').value=v;side();grid()}
+function chips(label,key,vals){return `<h3>${label}</h3><div class="chips">`+vals.map(v=>`<button class="chip${st[key].has(v)?' on':''}" data-k="${key}" data-v="${v}">${v}</button>`).join('')+'</div>'}
+function side(){const cq=st.q.trim().toLowerCase();
+  $('f').innerHTML=QS.map(([g,a])=>`<h3>${esc(g)}</h3><div class="chips">`+a.map(([l,q])=>`<button class="chip${cq===q?' on':''}" data-q="${esc(q)}">${esc(l)}</button>`).join('')+'</div>').join('')
+  +chips('Element','el',EL)+chips('Weapon','wp',WP)+chips('Archetype','ar',AR)
+  +`<h3>Search tips</h3><div class="tips">Searches the full text of every skill &amp; passive.<br><code>fire crit dmg</code> words must share one skill<br><code>def down, stun</code> comma = both needed<br><code>"fire damage"</code> exact phrase<br><code>-provoke</code> exclude<br><code>enfeeble</code> = status down<br>Abbreviations like crit / dmg / def / atk / res work.</div>`}
+function match(x){const{u,m}=x;
+  x._r=run(x);if(!x._r.ok)return false;
+  if(st.unit&&u.name!==st.unit)return false;
+  if(st.gr&&m.growth!==st.gr)return false;
+  if(st.el.size&&!m.el.some(e=>st.el.has(e)))return false;
+  if(st.wp.size&&!st.wp.has(u.weapon))return false;
+  if(st.ar.size&&!st.ar.has(m.arch))return false;return true}
+function grid(){const L=ALL.filter(match);$('count').textContent=`${L.length} of ${ALL.length} memorias`;
+  $('grid').innerHTML=L.map(({u,m,_r})=>`<div class="card" tabindex="0" data-id="${m.id}" style="--c:${COL[m.el[0]]}">
+  <b>${esc(m.title)}</b><small>${esc(u.name)} · SS${m.ss}</small><br>
+  <span class="tag">${m.el.join('/')}</span><span class="tag">${u.weapon}</span><span class="tag">${m.arch}</span>
+  ${m.growth?`<br><small>${esc(m.growth)}</small>`:''}${mt(_r)}</div>`).join('')||'<p class="mut">No memoria matches these filters.</p>'}
+function team(){const T=st.team.map(find).filter(Boolean);
+  $('team').innerHTML=Array.from({length:6},(_,i)=>{const x=T[i];return x?`<div class="slot on"><b>${esc(x.m.title)}</b> <button data-rm="${x.m.id}" aria-label="Remove">✕</button><br><span class="mut">${esc(x.u.name)} · ${x.m.el.join('/')} · ${x.m.arch}</span></div>`:'<div class="slot mut">Empty slot</div>'}).join('');
+  const cnt=a=>Object.entries(a.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{})).map(([k,v])=>`${k} ×${v}`).join(', ');
+  $('sum').textContent=T.length?`Elements: ${cnt(T.flatMap(x=>x.m.el))} | Archetypes: ${cnt(T.map(x=>x.m.arch))} | Weapons: ${cnt(T.map(x=>x.u.weapon))}`:'Open a memoria and add it to the team (one per unit).';
+  try{localStorage.setItem('hbrTeam',JSON.stringify(st.team))}catch(e){}}
+function add(id){const x=find(id);if(!x)return;
+  if(st.team.length>=6){alert('The team is full (6 memorias).');return}
+  if(st.team.map(find).some(t=>t.u===x.u)){alert(`${x.u.name} is already on the team.`);return}
+  st.team.push(id);team()}
+function sv(name){const sk=S[name];if(!sk)return'';
+  const vs=(sk.v||[]).filter(x=>x.l||x.e.length),i=Math.min(Math.max(+st.variant[name]||0,0),Math.max(vs.length-1,0)),x=vs[i]||{e:[]},d=x.d||sk.d;
+  return (sk.tag?`<span class="tag">${esc(sk.tag)}</span>`:'')+tagHtml(skillTags(name))
+   +(vs.length>1?`<br><label class="mut">Variant <select data-var="${esc(name)}">${vs.map((y,j)=>`<option value="${j}"${j===i?' selected':''}>${esc(y.l||'Default')}</option>`).join('')}</select></label>`:(x.l?`<span class="tag">${esc(x.l)}</span>`:''))
+   +(d?`<p>${esc(d)}</p>`:'')+x.e.map(l=>`<p${l.startsWith('※')?' class="n"':''}>${esc(l)}</p>`).join('')
+   +(x.date?`<p class="n">Added ${esc(x.date)}</p>`:'')}
+function pv(p){const x=PS[p[0]];
+  const H=hs('passive',p[0],passiveText(p[0]));
+  return `<div class="pv${H?' hl':''}">${lbTag(p[1])} <b>${esc(p[0])}</b>${H?' <span class="tag hit">match</span>':''}`+tagHtml(passiveTags(p[0]))+(x?`<p>${esc(x.d)}</p><p class="n">${x.t.map(esc).join('<br>')}</p>`+x.e.map(l=>`<p${l.startsWith('※')?' class="n"':''}>${esc(l)}</p>`).join(''):'')+'</div>'}
+function detail(id){const{u,m}=find(id),ms=u.master;
+  const mv=moves(u,m).map(v=>{const H=hs('skill',v.n,skillText(v.n));return `<div class="mv${H?' hl':''}"><b>${esc(v.n)}</b>${H?' <span class="tag hit">match</span>':''} <span class="tag">${cost(v)}</span><span class="tag">Lv ${D.skillLevel}</span><span class="tag${isPS(v.n)||isEX(v.n)||xsTag(v.n)?' hit':''}">${isEX(v.n)?'EX passive':isPS(v.n)?'passive':xsTag(v.n)?'EX':D.skillType}</span><br><small class="mut">from ${v.src.map(esc).join(', ')}</small><div class="sv" data-sk="${esc(v.n)}">${sv(v.n)}</div></div>`}).join('');
+  $('dlg').innerHTML=`<h2>${esc(m.title)}</h2><div class="mut">${esc(u.full)} (${esc(u.jp)}) · SS${m.ss}</div>
+  <span class="tag">${m.el.join('/')}</span><span class="tag">${u.weapon}</span><span class="tag">${m.arch}</span>${m.growth?`<span class="tag">${esc(m.growth)}</span>`:''}
+  <h4>Master skill</h4>${ms?`<b>${esc(ms.name)}</b> ${hs(ms.passive?'passive':'skill',ms.name,norm(ms.name+' '+ms.text.join(' ')))?'<span class="tag hit">match</span> ':''}<span class="tag">${ms.passive?'Passive ∞':`${ms.sp} SP ×${ms.uses}`}</span><p class="mut" style="white-space:pre-line">${esc(ms.text.join('\n'))}</p>`:'<span class="mut">None</span>'}
+  <h4>Skills (${moves(u,m).length})</h4>${mv}
+  <h4>Passives (this memoria only)</h4>${m.passives.map(pv).join('')||'<span class="mut">None</span>'}
+  <p><button data-add="${m.id}">Add to team</button> <button data-close>Close</button></p>`;$('dlg').showModal()}
+document.addEventListener('click',e=>{const t=e.target;
+  if(t.dataset.q!==undefined){if(t.closest('dialog')&&$('dlg').open)$('dlg').close();setQ(st.q.trim().toLowerCase()===t.dataset.q?'':t.dataset.q);return}
+  if(t.dataset.k){const s=st[t.dataset.k];s.has(t.dataset.v)?s.delete(t.dataset.v):s.add(t.dataset.v);side();grid();return}
+  if(t.dataset.rm){st.team=st.team.filter(i=>i!==t.dataset.rm);team();return}
+  if(t.dataset.add){add(t.dataset.add);$('dlg').close();return}
+  if('close' in t.dataset){$('dlg').close();return}
+  const c=t.closest('.card');if(c)detail(c.dataset.id)});
+document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.var!==undefined){
+  st.variant[t.dataset.var]=+t.value;try{localStorage.setItem('hbrVariants',JSON.stringify(st.variant))}catch(_){}
+  const box=[...document.querySelectorAll('.sv')].find(x=>x.dataset.sk===t.dataset.var);if(box)box.innerHTML=sv(t.dataset.var)}});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))detail(e.target.dataset.id)});
+$('q').oninput=e=>setQ(e.target.value,true);
+$('scope').onchange=e=>{st.scope=e.target.value;grid()};$('same').onchange=e=>{st.same=e.target.checked;grid()};
+$('unit').onchange=e=>{st.unit=e.target.value;grid()};$('gr').onchange=e=>{st.gr=e.target.value;grid()};
+$('reset').onclick=()=>{st.q='';st.terms=[];st.scope='all';st.same=false;$('scope').value='all';$('same').checked=false;st.unit='';st.gr='';['el','wp','ar'].forEach(k=>st[k].clear());$('q').value='';$('unit').value='';$('gr').value='';side();grid()};
+$('clear').onclick=()=>{st.team=[];team()};
+U.forEach(u=>$('unit').add(new Option(u.name,u.name)));GR.forEach(g=>$('gr').add(new Option(g,g)));
+side();grid();team();
+</script></body></html>
