@@ -5,13 +5,13 @@
 :root{color-scheme:light dark;--bg:#f6f6f8;--fg:#1c1c22;--card:#fff;--bd:#d9d9e2;--mut:#6a6a78;--ac:#3f51d8;--lb:#b4530a}
 @media(prefers-color-scheme:dark){:root{--bg:#141418;--fg:#e9e9ef;--card:#1e1e25;--bd:#34343f;--mut:#9b9bab;--ac:#8d99ff;--lb:#f0a35c}}
 *{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.45 system-ui,sans-serif}
-header{position:sticky;top:0;z-index:5;background:var(--bg);border-bottom:1px solid var(--bd);padding:10px 14px}
+header{position:sticky;top:0;z-index:5;max-height:50vh;overflow:auto;background:var(--bg);border-bottom:1px solid var(--bd);padding:10px 14px}
 h1{font-size:16px;margin:0 0 8px}
 input,select,button{font:inherit;color:inherit;background:var(--card);border:1px solid var(--bd);border-radius:6px;padding:5px 9px}
 button{cursor:pointer}button:hover{border-color:var(--ac)}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--ac)}
 #team{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}
 .slot{flex:1 1 140px;min-height:44px;border:1px dashed var(--bd);border-radius:6px;padding:4px 8px;font-size:12px}
-.slot.on{border-style:solid;background:var(--card)}
+.slot.on{border-style:solid;background:var(--card);cursor:pointer}.slot.on:hover{border-color:var(--ac)}
 #sum{font-size:12px;color:var(--mut);margin-top:6px}
 .wrap{display:grid;grid-template-columns:230px 1fr;gap:14px;padding:14px}
 @media(max-width:760px){.wrap{grid-template-columns:1fr}}
@@ -38,6 +38,10 @@ dialog h2{margin:0}dialog h4{margin:14px 0 4px}
 .mv.hl,.pv.hl{border-left:3px solid var(--ac);padding-left:7px;background:color-mix(in srgb,var(--ac) 10%,transparent)}
 .tips{font-size:11px;color:var(--mut);line-height:1.5}.tips code{background:var(--card);border:1px solid var(--bd);border-radius:3px;padding:0 3px}
 .sv{margin-top:3px}.sv select{margin:3px 0;padding:2px 6px;font-size:12px;max-width:100%}
+.dh{position:sticky;top:0;z-index:3;display:flex;align-items:center;gap:8px;margin:-16px -16px 10px;padding:10px 16px;background:var(--card);border-bottom:1px solid var(--bd)}
+.dh h2{font-size:17px;flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.dh button[data-add]{background:var(--ac);border-color:var(--ac);color:#fff}
+.slot .tg{margin-top:3px;line-height:1.3}.slot .tg .tag{font-size:10px;padding:0 4px}
 </style></head><body>
 <header>
 <h1>HBR Teambuilder <span class="mut" id="count"></span></h1>
@@ -188,10 +192,13 @@ function grid(){const L=ALL.filter(match);$('count').textContent=`${L.length} of
   <b>${esc(m.title)}</b><small>${esc(u.name)} · SS${m.ss}</small><br>
   <span class="tag">${m.el.join('/')}</span><span class="tag">${u.weapon}</span><span class="tag">${m.arch}</span>
   ${m.growth?`<br><small>${esc(m.growth)}</small>`:''}${mt(_r)}</div>`).join('')||'<p class="mut">No memoria matches these filters.</p>'}
+const utags=x=>[...new Set(moves(x.u,x.m).flatMap(v=>skillTags(v.n)))].sort();
 function team(){const T=st.team.map(find).filter(Boolean);
-  $('team').innerHTML=Array.from({length:6},(_,i)=>{const x=T[i];return x?`<div class="slot on"><b>${esc(x.m.title)}</b> <button data-rm="${x.m.id}" aria-label="Remove">✕</button><br><span class="mut">${esc(x.u.name)} · ${x.m.el.join('/')} · ${x.m.arch}</span></div>`:'<div class="slot mut">Empty slot</div>'}).join('');
+  $('team').innerHTML=Array.from({length:6},(_,i)=>{const x=T[i];return x?`<div class="slot on" data-id="${x.m.id}" tabindex="0" title="Click to view skills and passives"><b>${esc(x.m.title)}</b> <button data-rm="${x.m.id}" aria-label="Remove">✕</button><br><span class="mut">${esc(x.u.name)} · ${x.m.el.join('/')} · ${x.m.arch}</span><div class="tg">${tagHtml(utags(x))}</div></div>`:'<div class="slot mut">Empty slot</div>'}).join('');
   const cnt=a=>Object.entries(a.reduce((o,k)=>(o[k]=(o[k]||0)+1,o),{})).map(([k,v])=>`${k} ×${v}`).join(', ');
-  $('sum').textContent=T.length?`Elements: ${cnt(T.flatMap(x=>x.m.el))} | Archetypes: ${cnt(T.map(x=>x.m.arch))} | Weapons: ${cnt(T.map(x=>x.u.weapon))}`:'Open a memoria and add it to the team (one per unit).';
+  const tc=new Map();T.forEach(x=>utags(x).forEach(t=>tc.set(t,(tc.get(t)||0)+1)));
+  const tl=[...tc].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([t,n])=>`<span class="tag etag" data-q="${esc('"tag '+t.toLowerCase()+'"')}">${esc(t)}${n>1?` ×${n}`:''}</span>`).join('');
+  $('sum').innerHTML=T.length?`<div>Elements: ${esc(cnt(T.flatMap(x=>x.m.el)))} | Archetypes: ${esc(cnt(T.map(x=>x.m.arch)))} | Weapons: ${esc(cnt(T.map(x=>x.u.weapon)))}</div><div>Tags: ${tl||'none'}</div>`:'Open a memoria and add it to the team (one per unit).';
   try{localStorage.setItem('hbrTeam',JSON.stringify(st.team))}catch(e){}}
 function add(id){const x=find(id);if(!x)return;
   if(st.team.length>=6){alert('The team is full (6 memorias).');return}
@@ -208,23 +215,23 @@ function pv(p){const x=PS[p[0]];
   return `<div class="pv${H?' hl':''}">${lbTag(p[1])} <b>${esc(p[0])}</b>${H?' <span class="tag hit">match</span>':''}`+tagHtml(passiveTags(p[0]))+(x?`<p>${esc(x.d)}</p><p class="n">${x.t.map(esc).join('<br>')}</p>`+x.e.map(l=>`<p${l.startsWith('※')?' class="n"':''}>${esc(l)}</p>`).join(''):'')+'</div>'}
 function detail(id){const{u,m}=find(id),ms=u.master;
   const mv=moves(u,m).map(v=>{const H=hs('skill',v.n,skillText(v.n));return `<div class="mv${H?' hl':''}"><b>${esc(v.n)}</b>${H?' <span class="tag hit">match</span>':''} <span class="tag">${cost(v)}</span><span class="tag">Lv ${D.skillLevel}</span><span class="tag${isPS(v.n)||isEX(v.n)||xsTag(v.n)?' hit':''}">${isEX(v.n)?'EX passive':isPS(v.n)?'passive':xsTag(v.n)?'EX':D.skillType}</span><br><small class="mut">from ${v.src.map(esc).join(', ')}</small><div class="sv" data-sk="${esc(v.n)}">${sv(v.n)}</div></div>`}).join('');
-  $('dlg').innerHTML=`<h2>${esc(m.title)}</h2><div class="mut">${esc(u.full)} (${esc(u.jp)}) · SS${m.ss}</div>
+  $('dlg').innerHTML=`<div class="dh"><h2>${esc(m.title)}</h2>${st.team.includes(m.id)?`<button data-rm="${m.id}">Remove from team</button>`:`<button data-add="${m.id}">Add to team</button>`}<button data-close aria-label="Close">✕</button></div><div class="mut">${esc(u.full)} (${esc(u.jp)}) · SS${m.ss}</div>
   <span class="tag">${m.el.join('/')}</span><span class="tag">${u.weapon}</span><span class="tag">${m.arch}</span>${m.growth?`<span class="tag">${esc(m.growth)}</span>`:''}
   <h4>Master skill</h4>${ms?`<b>${esc(ms.name)}</b> ${hs(ms.passive?'passive':'skill',ms.name,norm(ms.name+' '+ms.text.join(' ')))?'<span class="tag hit">match</span> ':''}<span class="tag">${ms.passive?'Passive ∞':`${ms.sp} SP ×${ms.uses}`}</span><p class="mut" style="white-space:pre-line">${esc(ms.text.join('\n'))}</p>`:'<span class="mut">None</span>'}
   <h4>Skills (${moves(u,m).length})</h4>${mv}
-  <h4>Passives (this memoria only)</h4>${m.passives.map(pv).join('')||'<span class="mut">None</span>'}
-  <p><button data-add="${m.id}">Add to team</button> <button data-close>Close</button></p>`;$('dlg').showModal()}
+  <h4>Passives (this memoria only)</h4>${m.passives.map(pv).join('')||'<span class="mut">None</span>'}`;if(!$('dlg').open)$('dlg').showModal()}
 document.addEventListener('click',e=>{const t=e.target;
   if(t.dataset.q!==undefined){if(t.closest('dialog')&&$('dlg').open)$('dlg').close();setQ(st.q.trim().toLowerCase()===t.dataset.q?'':t.dataset.q);return}
   if(t.dataset.k){const s=st[t.dataset.k];s.has(t.dataset.v)?s.delete(t.dataset.v):s.add(t.dataset.v);side();grid();return}
-  if(t.dataset.rm){st.team=st.team.filter(i=>i!==t.dataset.rm);team();return}
+  if(t.dataset.rm){st.team=st.team.filter(i=>i!==t.dataset.rm);team();if($('dlg').open&&t.closest('dialog'))detail(t.dataset.rm);return}
+  const sl=t.closest('.slot.on');if(sl&&!t.closest('button')){detail(sl.dataset.id);return}
   if(t.dataset.add){add(t.dataset.add);$('dlg').close();return}
   if('close' in t.dataset){$('dlg').close();return}
   const c=t.closest('.card');if(c)detail(c.dataset.id)});
 document.addEventListener('change',e=>{const t=e.target;if(t.dataset&&t.dataset.var!==undefined){
   st.variant[t.dataset.var]=+t.value;try{localStorage.setItem('hbrVariants',JSON.stringify(st.variant))}catch(_){}
   const box=[...document.querySelectorAll('.sv')].find(x=>x.dataset.sk===t.dataset.var);if(box)box.innerHTML=sv(t.dataset.var)}});
-document.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.classList.contains('card'))detail(e.target.dataset.id)});
+document.addEventListener('keydown',e=>{if(e.key==='Enter'&&(e.target.classList.contains('card')||e.target.classList.contains('slot')))detail(e.target.dataset.id)});
 $('q').oninput=e=>setQ(e.target.value,true);
 $('scope').onchange=e=>{st.scope=e.target.value;grid()};$('same').onchange=e=>{st.same=e.target.checked;grid()};
 $('unit').onchange=e=>{st.unit=e.target.value;grid()};$('gr').onchange=e=>{st.gr=e.target.value;grid()};
